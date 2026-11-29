@@ -59,9 +59,11 @@ incomplete" marker (see `engine_incomplete_finding()` below).
 Credentials live in `config.py` (gitignored, copy from `config.example.py`):
 `GITHUB_TOKEN`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`.
 
-Tests cover IOC extraction, two YARA rules, the dependency checker's pin rules,
-symlink removal, the engines'
-"scan incomplete" markers and the rule-based summary's wording:
+194 tests (2026-11-30) cover IOC extraction, every `rules.yar` rule both ways
+and in UTF-16, the payload decoder, reference files, scoring, the
+"Nothing found" label, signature refresh, CSRF, the rescan route, the
+dependency checker's pin rules, symlink removal, the engines' "scan
+incomplete" markers and the rule-based summary's wording:
 `python3 -m unittest discover -s tests -t .` (stdlib, needs no database or network;
 `test_ioc_scoring.py` imports `scanner.py`, so `config.py` must exist, and
 `test_yara_rules.py` skips if `yara` is not installed). When changing a rule, test
