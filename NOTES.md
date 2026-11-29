@@ -35,7 +35,7 @@ read a figure there together with its date.
 - **Tested against real data, not a toy demo.** Every fix has been verified
   against the real corpus, not just unit-tested in isolation — including
   several bugs that were only findable by querying it (see the IGNORE_PATHS
-  and dep_checker parsing fixes below) — and 194 automated tests now pin the
+  and dep_checker parsing fixes below) — and 204 automated tests now pin the
   behaviour down (IOC extraction, every YARA rule both ways and in UTF-16,
   the payload decoder, reference files, scoring, CSRF, the rescan route,
   the dependency checker's pin rules, symlink removal, the "scan incomplete"
@@ -108,7 +108,7 @@ read a figure there together with its date.
   and other ecosystems aren't parsed yet — Python (`requirements.txt`,
   `pyproject.toml`, Poetry, Pipfile, lock file) and Node (`package.json`,
   including install-hook scripts) are covered.
-- **Tests exist, but nothing runs them automatically.** 194 unit and route
+- **Tests exist, but nothing runs them automatically.** 204 unit and route
   tests cover the logic that has broken before (the IGNORE_PATHS bug survived
   six weeks in two copies of the same code; one test over a handful of paths
   would have caught it). There is no CI, so they run only when someone runs
@@ -1227,7 +1227,7 @@ look harmless, like a program called `invoice.pdf.exe`.
   permanently. Either drop them, taking the corpus to 175 and saying why, or
   keep them flagged as frozen at their 2026-07-29 scan. Keeping them is
   defensible if documented; leaving them silently is not.
-- **Automated tests: mostly done (194 as of 2026-11-30).**
+- **Automated tests: mostly done (204 as of 2026-11-30).**
   `_parse_pep508_name_version()` is now covered through
   `tests/test_dep_checker.py`. Still missing: unit tests over
   `is_ignored_path()`, `normalize_severity()` and `_fit_text()`/`_fit_varchar()`

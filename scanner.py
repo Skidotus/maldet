@@ -1569,13 +1569,15 @@ def save_to_db(repo_info, findings, high, medium, low, score, level, category_ri
 
 def run_filename_check(path):
     """Disguised file names (see filename_tricks.py). Reads the directory
-    listing only. Like every engine it can only lose its own results."""
+    listing only. Like every engine it can only lose its own results, and a
+    failure is reported as "scan incomplete" rather than as no findings."""
     print("  Checking file names...")
     try:
         findings = filename_tricks.find_disguised_names(path, is_ignored=is_ignored_path)
     except Exception as e:
         print(f"    File name check error: {type(e).__name__}: {e}")
-        return []
+        return [engine_incomplete_finding(FILENAME_TOOL, "File name check", WHY_FAILED,
+                                          type(e).__name__)]
     print(f"    File name check found {len(findings)} disguised names")
     return findings
 

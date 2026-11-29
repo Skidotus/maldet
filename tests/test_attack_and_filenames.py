@@ -92,6 +92,24 @@ class DisguisedNameTests(unittest.TestCase):
         self.assertEqual(scanner.finding_category(f), "malicious_pattern")
         self.assertEqual(scanner.calculate_category_risk([f])["malicious_pattern"]["score"], 10)
 
+    def test_a_crash_is_reported_as_incomplete_not_as_nothing_found(self):
+        original = ft.find_disguised_names
+        def boom(*args, **kwargs):
+            raise PermissionError("/secret/path/not/for/the/page")
+        ft.find_disguised_names = boom
+        root = tempfile.mkdtemp()
+        try:
+            findings = scanner.run_filename_check(root)
+        finally:
+            ft.find_disguised_names = original
+            shutil.rmtree(root)
+        self.assertEqual(len(findings), 1)
+        f = findings[0]
+        self.assertEqual((f["tool"], f["severity"]), ("filename", "medium"))
+        self.assertIn("File name check scan incomplete", f["issue_text"])
+        # Only the exception type is shown, never its message (it can hold paths).
+        self.assertEqual(f["code_snippet"], "PermissionError")
+
 
 if __name__ == "__main__":
     unittest.main()
