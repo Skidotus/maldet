@@ -3,7 +3,8 @@
 Written for the FYP report / your own reference — update as things change
 rather than treating this as a one-time record. The two "current state" lists
 just below were brought up to date on **2026-11-09** (they had been left at
-2026-09-22, and several of their disadvantages had since been fixed). Every
+2026-09-22, and several of their disadvantages had since been fixed), and
+again on **2026-11-30** for the work merged in PRs #29-#31. Every
 dated "What's improved" section further down is a record as of its own date:
 read a figure there together with its date.
 
@@ -11,12 +12,21 @@ read a figure there together with its date.
 
 - **Real aggregation value, actually working end-to-end.** Bandit, Semgrep,
   YARA (MalDet's behaviour rules plus YARA Forge), ClamAV, GuardDog and
-  dep_checker all run and get reduced to two scored axes and verdicts, plus a
+  dep_checker all run, alongside the hidden-payload decoder and threat-intel
+  lookups of extracted indicators (abuse.ch MalwareBazaar, URLhaus and
+  ThreatFox), and get reduced to two scored axes and verdicts, plus a
   trust score out of 100 — the core positioning claim in PRODUCT.md is real,
   not aspirational.
 - **Deployed and public.** The site runs on a 4GB VPS behind Apache with
   HTTPS: gunicorn for the web app, one scan worker, MySQL, all in Docker. As
-  of 2026-11-09 it holds 196 repositories.
+  of 2026-11-30 it holds 200 repositories.
+- **A broken scan never reads as a clean one.** An engine that is missing,
+  times out or prints nothing readable adds a "scan incomplete" finding
+  instead of an empty list; a YARA timeout keeps the matches found so far;
+  and the lowest level is shown as "Nothing found", never "Safe", because a
+  static scan cannot show a repository is safe. Before the YARA fix,
+  `vxunderground/MalwareSourceCode` was stored as Safe; rescanned, it is
+  Critical.
 - **Looks past the surface.** Code hidden as base64/hex/compressed strings is
   decoded and re-scanned (17 files in the 43-repo trial no engine had seen),
   UTF-16 scripts are read, and rule files and blocklists are recognised as
@@ -25,9 +35,18 @@ read a figure there together with its date.
 - **Tested against real data, not a toy demo.** Every fix has been verified
   against the real corpus, not just unit-tested in isolation — including
   several bugs that were only findable by querying it (see the IGNORE_PATHS
-  and dep_checker parsing fixes below) — and 153 automated tests now pin the
+  and dep_checker parsing fixes below) — and 194 automated tests now pin the
   behaviour down (IOC extraction, every YARA rule both ways and in UTF-16,
-  the payload decoder, reference files, scoring, CSRF, the rescan route).
+  the payload decoder, reference files, scoring, CSRF, the rescan route,
+  the dependency checker's pin rules, symlink removal, the "scan incomplete"
+  markers).
+- **Dependency findings are proportionate.** A version range (`^1.3.3`,
+  `~=6.7`) is not reported at all when a lockfile sits beside the manifest,
+  and is otherwise one low finding per manifest with the count, where it
+  used to be one per dependency (37 on one npm project, 35 on express).
+  "Unpinned" is kept for what really has no lock: a bare name, `*`,
+  `latest`, or a git branch. On the first rescanned repo, psf/requests,
+  dependency findings went from 6 to 1.
 - **The classifier now has a ground-truth-backed number, not just
   self-grading.** A 168-finding hand-reviewed set (`eval_sample.json`) gives
   precision 0.52 / recall 0.62 / F1 0.56, against a 0.28 baseline for
@@ -35,9 +54,19 @@ read a figure there together with its date.
   improving across two measured steps: 0.49/0.38/0.43 before the
   IGNORE_PATHS fix, 0.52/0.53/0.53 after it, and the current figures after
   20 known-malicious repos were added to the training corpus (2026-09-19).
-- **Complete, cohesive UI.** Dashboard, New Scan, Detail, History, and the
-  scan-status page all exist and follow one considered design system
-  (wax-seal risk badges, ledger layout) — not a default Bootstrap look.
+- **Better training labels have been tried and checked by a person.** An LLM
+  labelled 515 findings (`train_labels.jsonl`); the author labelled 50 of
+  them blind, without seeing its answer (`blind_check.py`), and agreed on
+  33 of the 35 judged (94%, Cohen's kappa 0.89), with 15 marked unsure. A
+  model trained on those labels raised AUC from 0.78 to 0.84 and precision
+  from 0.52 to 0.67, but cut recall from 0.62 to 0.51, so it was **not
+  shipped**: for a malware tool, missing real findings is the worse error.
+- **Complete, cohesive UI.** A one-page landing site, a security-console
+  report page (verdict panels, engine breakdown, trend chart, a findings log
+  filtered by type and severity), a live scan-status page with queue
+  position, a printable report, CSV/JSON downloads, light and dark themes,
+  and a browser extension that shows on GitHub when a repository was last
+  scanned — one considered design system, not a default Bootstrap look.
 - **A real scan queue.** Scans are rows in `scan_jobs`, run by one worker
   process, with a status page that polls and tells a visitor how many scans
   are ahead of theirs. Refreshing, closing the tab or restarting the web app
@@ -62,6 +91,16 @@ read a figure there together with its date.
   flags exactly that pattern, but the rule sits in MalDet's own
   `NOISE_RULES`, so scanning this repo with this tool would not have caught
   it. Fixed, and documented in-code as a limitation of the noise filter.
+- **Its own attack surface has been tested and closed.** A scanned
+  repository could hold a symlink such as `x.py -> /app/config.py`; Bandit
+  and YARA follow links, so the server's own config could appear as a
+  finding's snippet on a public page. Clones now check symlinks out as plain
+  files and every link is removed after cloning and after each archive is
+  unpacked. Also closed: a GET link that started a rescan (chat-app link
+  previews and crawlers fired it) and forms without CSRF tokens. By design
+  from the start, nothing from a scanned repository is ever executed,
+  imported or installed: pip-audit runs with `--no-deps --disable-pip`
+  because its project mode would invoke the repository's own build code.
 
 ## Disadvantages (current state)
 
@@ -69,16 +108,26 @@ read a figure there together with its date.
   and other ecosystems aren't parsed yet — Python (`requirements.txt`,
   `pyproject.toml`, Poetry, Pipfile, lock file) and Node (`package.json`,
   including install-hook scripts) are covered.
-- **Tests exist, but nothing runs them automatically.** 153 unit and route
+- **Tests exist, but nothing runs them automatically.** 194 unit and route
   tests cover the logic that has broken before (the IGNORE_PATHS bug survived
   six weeks in two copies of the same code; one test over a handful of paths
   would have caught it). There is no CI, so they run only when someone runs
   them, and there is no browser-level test of the pages.
 - **Stored results lag behind the scanner.** A report is a snapshot taken by
   the scanner of its day, so improvements reach a repository only when it is
-  rescanned. On 2026-11-09 every stored result predated that day's changes;
-  a full rescan through the queue was started that day
-  (`rescan_via_queue.py`, see its section below).
+  rescanned. The full rescan of 2026-11-09 refreshed 184 of 196 (see its
+  section below); a second one was started on 2026-11-30 after the
+  dependency-checker change, since results stored before it still carry the
+  old one-finding-per-range output.
+- **Two large repositories fail at clean-up.** In the 2026-11-09 rescan,
+  `hashicorp/terraform-provider-aws` and `storytold/artcraft` failed with
+  `[Errno 39] Directory not empty` while the temporary clone was being
+  deleted. The final `shutil.rmtree()` in `scan_repo()` has no
+  `ignore_errors`, so a clean-up error fails the whole job. Not yet
+  investigated.
+- **pip-audit can still fail silently.** Every other engine reports a
+  "scan incomplete" finding when it is missing or times out; pip-audit only
+  logs, so a failed CVE lookup still looks like "no known vulnerabilities".
 - **ClamAV's contribution is real but narrow.** Earlier versions of this
   list said it had produced zero hits; that was wrong. In the 2026-11-07
   trial it flagged 293 files in 10 of 20 offensive repos and none in 23
@@ -89,12 +138,16 @@ read a figure there together with its date.
   checks, and 2 of 20 still call a repository "safe" in their own words
   despite a rule against it. The 4GB VPS cannot host the model, so the live
   site shows the rule-based summary until a laptop running
-  `backfill_summaries.py --watch` writes one into the live database.
+  `backfill_summaries.py --watch` writes one into the live database. On
+  2026-11-30 only 9 of the 200 live repositories had one, and a rescan
+  replaces it with none until the backfill runs again.
 - **Hand labels are AI-assisted, not independent.** The 168-finding
   evaluation set was labeled by AI first-pass with author confirmation, and
   the author agreed with every suggestion. That has to be disclosed wherever
   the precision/recall numbers are cited — it's a weaker claim than fully
-  independent review.
+  independent review. The 2026-11-16 blind check (`blind_check.py`) covers
+  the separate LLM-made *training* labels, not this evaluation set, and the
+  30% of its sample marked unsure leaves the hardest findings unmeasured.
 
 ---
 
@@ -1083,7 +1136,33 @@ superseded by a rename, or over the 5,000 MB limit. It ran in its own one-off co
 writing to `/root/rescan-run/` on the VPS host, so a restart of the app could not lose
 its records. A one-repo trial first (psf/requests): queued, scanned in 70s, recorded.
 
-**Results:** to be filled in when the run finishes.
+**Results** (finished 2026-11-10 01:24 UTC, 10.8 hours of scanning; records in
+`/root/rescan-run/results.jsonl` on the VPS):
+
+- **184 of 196 rescanned.** 10 skipped as planned (5 over 5,000 MB, 4 gone from
+  GitHub, 1 renamed). 2 failed at clean-up with `Directory not empty`
+  (`hashicorp/terraform-provider-aws`, `storytold/artcraft`; see Disadvantages).
+  Median scan 120s; slowest `vxunderground/MalwareSourceCode`, 1,793s.
+- **Malware verdicts barely moved: 175 of 184 unchanged**, 7 up, 2 down. Five of
+  the 7 that rose are offensive or malware repositories (PowerSploit and
+  `kh4sh3i/Ransomware-Samples` High → Critical; `trustedsec/unicorn` and
+  `EmpireProject/PSInject` Low → Medium). The largest move is
+  `vxunderground/MalwareSourceCode`, **Safe → Critical**: before the YARA-timeout fix
+  its stored scan had lost every YARA match and looked clean. The other two,
+  `buggregator/server` (Low → Medium) and `JustVugg/colibri` (Medium → High), have
+  not been looked at yet. Down: `superplanehq/superplane` High → Medium and
+  `sgl-project/sglang` Critical → High.
+- **What the new stages added:** files flagged by YARA or ClamAV 1,106 → 1,787 (87
+  repos); YARA findings 1,158 → 2,031; ClamAV 268 → 622 (ClamAV 1.4.6 and
+  scanning decoded payloads); 52 hidden-payload findings in 9 repos, from 0; 6,018
+  indicators of compromise extracted in 86 repos, from none. Reference-file matches
+  27 → 369, all in 2 repos (MalDet's own rule files and a blocklist registry),
+  which are now weighed at zero instead of raising the verdict.
+- **Threat intel found nothing** (0 matches before and after): the abuse.ch key was
+  not yet set on the VPS, so no lookups ran. It was set on 2026-11-16.
+
+The second rescan, started 2026-11-30 after the dependency-checker change, writes to
+`/root/rescan-run-2026-11-30/`.
 
 ## What needs improvement (near-term, actionable)
 
@@ -1119,11 +1198,12 @@ its records. A one-repo trial first (psf/requests): queued, scanned in 70s, reco
   permanently. Either drop them, taking the corpus to 175 and saying why, or
   keep them flagged as frozen at their 2026-07-29 scan. Keeping them is
   defensible if documented; leaving them silently is not.
-- **Automated tests: mostly done (153 as of 2026-11-09).** Still missing:
-  unit tests over `is_ignored_path()`, `_parse_pep508_name_version()`,
-  `normalize_severity()` and `_fit_text()`/`_fit_varchar()` (each has had a
-  silent bug once), page-level smoke tests, and CI to run all of it on every
-  push.
+- **Automated tests: mostly done (194 as of 2026-11-30).**
+  `_parse_pep508_name_version()` is now covered through
+  `tests/test_dep_checker.py`. Still missing: unit tests over
+  `is_ignored_path()`, `normalize_severity()` and `_fit_text()`/`_fit_varchar()`
+  (each has had a silent bug once), page-level smoke tests, and CI to run
+  all of it on every push.
 - **Extend dep_checker to other ecosystems** (`go.mod`, `Cargo.toml`, etc.);
   Python and Node are covered.
 - **Done 2026-10-07: the summariser is evaluated.** `evaluate_summaries.py`,
@@ -1145,13 +1225,19 @@ its records. A one-repo trial first (psf/requests): queued, scanned in 70s, reco
   is env-var driven, `SEMGREP_APP_TOKEN` is passed through, and the ClamAV
   signature DB lives in a named volume so it downloads once. *Since then:
   running on the VPS behind Apache with HTTPS; redeployed from `main` four
-  times on 2026-11-09 (PRs #25-#28), each after a database backup. The
+  times on 2026-11-09 (PRs #25-#28), twice on 2026-11-16 (#29-#30) and on
+  2026-11-30 (#31), each after a database backup. The
   worker now refreshes ClamAV signatures daily, since the volume alone kept
   the first-start set forever.*
 - **Independently confirm a slice of the evaluation labels**, or have a
   groupmate review the ambiguous ones, so the precision/recall figures rest
   on something stronger than AI-suggested labels the author agreed with
-  wholesale.
+  wholesale. *(2026-11-16: the method exists now, `blind_check.py`, but it was
+  run on the LLM-made training labels, not on this evaluation set. Pointing
+  it at `eval_sample.json` is the remaining step.)*
+- **Fix the clean-up failure** that failed two large repositories in the
+  2026-11-09 rescan (`Directory not empty`; see Disadvantages), and give
+  pip-audit a "scan incomplete" marker like the other engines.
 
 ## Limitations (structural, not just "todo")
 

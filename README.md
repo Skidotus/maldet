@@ -33,7 +33,7 @@ it. The full method and caveats for each row are in [NOTES.md](NOTES.md).
 
 | What was checked | Result | Sample | Date |
 |---|---|---|---|
-| Automated tests | 153 pass | the whole suite (`tests/`) | 2026-11-09 |
+| Automated tests | 194 pass | the whole suite (`tests/`) | 2026-11-30 |
 | Noise classifier: are flagged findings real? | precision 0.52, recall 0.62, F1 0.56 (baseline 0.28 if every finding is assumed real) | 168 findings reviewed by hand¹ | 2026-09-19 |
 | AI summaries: nine automatic checks (made-up numbers, files, advisories or tools, contradicting the risk level, claiming "safe", format) | 15 of 20 fully clean; 2 still call a repo "safe" | 20 repos across all risk levels, qwen3.5:2b | 2026-11-09 |
 | Hidden-payload decoding | 0 false alarms; 49 new matches in 26 files, 17 of which no engine had flagged before | 23 popular clean repos + 20 offensive repos² | 2026-11-09 |
@@ -41,7 +41,9 @@ it. The full method and caveats for each row are in [NOTES.md](NOTES.md).
 | Rule files and blocklists not counted as threats | 0 of 542 flagged files in real tools excused; a blocklist repo went Critical (180) to Medium (20) on the live site | same 43 repos, plus 2 repos it was built for | 2026-11-09 |
 | ClamAV on source repositories | 293 files flagged in 10 of 20 offensive repos, 0 in 23 clean | same 43 repos | 2026-11-07 |
 | Memory on the 4GB server | peak 1,958 MB of 3,915 MB during a full scan | one scan of a 2GB repository | 2026-11-09 |
-| Full rescan of the live site | *results to follow when the run finishes* | 196 repositories | 2026-11-09 |
+| Full rescan of the live site | 175 of 184 malware verdicts unchanged; 7 rose, 5 of them offensive or malware repos; a malware collection a timed-out scan had stored as Safe is now Critical | 184 of 196 repositories rescanned | 2026-11-09 |
+| Blind check of the LLM-made training labels | 33 of 35 agree (94%, Cohen's kappa 0.89); 15 of 50 marked unsure | 50 findings, labelled without seeing the LLM's answer | 2026-11-16 |
+| Classifier trained on those labels (not shipped) | AUC 0.78 → 0.84, precision 0.52 → 0.67, recall 0.62 → 0.51 | same 168 hand-reviewed findings | 2026-11-16 |
 
 What these numbers are **not**:
 
