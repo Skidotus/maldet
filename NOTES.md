@@ -1267,6 +1267,14 @@ look harmless, like a program called `invoice.pdf.exe`.
 - **Fix the clean-up failure** that failed two large repositories in the
   2026-11-09 rescan (`Directory not empty`; see Disadvantages), and give
   pip-audit a "scan incomplete" marker like the other engines.
+- **Soon: ATT&CK labels for YARA Forge matches.** Only `rules.yar`'s 14
+  behaviour rules are labelled, because they describe *techniques*; Forge's
+  5,129 rules fingerprint *known tools and malware*, and only 2 of them carry
+  an ATT&CK field. Labelling them from words in their descriptions would put
+  wrong technique IDs on reports, so it was not done. The sound route is
+  ATT&CK's own Software list: map a Forge rule's tool or family to its
+  software ID (Mimikatz is S0002, PowerSploit S0194) and show that, with the
+  techniques MITRE records for it. Every mapping needs checking by hand.
 
 ## Limitations (structural, not just "todo")
 
