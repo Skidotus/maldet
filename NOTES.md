@@ -35,7 +35,7 @@ read a figure there together with its date.
 - **Tested against real data, not a toy demo.** Every fix has been verified
   against the real corpus, not just unit-tested in isolation — including
   several bugs that were only findable by querying it (see the IGNORE_PATHS
-  and dep_checker parsing fixes below) — and 194 automated tests now pin the
+  and dep_checker parsing fixes below) — and 204 automated tests now pin the
   behaviour down (IOC extraction, every YARA rule both ways and in UTF-16,
   the payload decoder, reference files, scoring, CSRF, the rescan route,
   the dependency checker's pin rules, symlink removal, the "scan incomplete"
@@ -108,7 +108,7 @@ read a figure there together with its date.
   and other ecosystems aren't parsed yet — Python (`requirements.txt`,
   `pyproject.toml`, Poetry, Pipfile, lock file) and Node (`package.json`,
   including install-hook scripts) are covered.
-- **Tests exist, but nothing runs them automatically.** 194 unit and route
+- **Tests exist, but nothing runs them automatically.** 204 unit and route
   tests cover the logic that has broken before (the IGNORE_PATHS bug survived
   six weeks in two copies of the same code; one test over a handful of paths
   would have caught it). There is no CI, so they run only when someone runs
@@ -1164,6 +1164,35 @@ its records. A one-repo trial first (psf/requests): queued, scanned in 70s, reco
 The second rescan, started 2026-11-30 after the dependency-checker change, writes to
 `/root/rescan-run-2026-11-30/`.
 
+## What's improved (2026-11-09 — ATT&CK labels and disguised file names)
+
+Two more FlatScan ideas (#4 and #6 of the list above), built on 2026-11-09 while the
+first live rescan ran, and merged on 2026-11-30 after the second one finished, so each
+rescan's before/after numbers measure one scanner.
+
+**MITRE ATT&CK labels.** Every `rules.yar` rule names its techniques (`attack` in its
+meta: T1105 Ingress Tool Transfer for downloaders, T1055 Process Injection, T1496
+Resource Hijacking for miners, and so on, 17 techniques over 14 rules). The report shows
+them in each finding's details, linked to attack.mitre.org, and the findings CSV gains an
+`attack_techniques` column. The labels are looked up when a page is drawn, not stored,
+so every existing report gets them without a rescan (MalDet's own report shows 17
+technique links), and the classifier's input is unchanged.
+
+**Disguised file names** (`filename_tricks.py`). Invisible text-direction characters
+(`annexe<U+202E>cod.exe` shows as `annexe.exe.doc`), a document extension before a
+Windows program extension (`invoice.pdf.exe`, also with padding spaces), Latin letters
+mixed with identical-looking Cyrillic or Greek ones in one word, and exact look-alike
+spellings of a short list of impersonated names (`lnstaller`, `5etup`, `Micros0ft`).
+`.js` is not counted as a program extension, because bundlers emit names like
+`logo.png.js`. Measured over 171,791 ordinary file names (a Python environment,
+`/usr/lib`, `/usr/share`): **0 matches**, which is why these findings skip the noise
+classifier. Not yet measured on malicious repositories, so this shows the check is
+quiet, not that it catches much.
+
+*In plain words:* each finding now says which known attacker technique it matches, using
+the names security teams use; and MalDet now notices files whose names are dressed up to
+look harmless, like a program called `invoice.pdf.exe`.
+
 ## What needs improvement (near-term, actionable)
 
 - **Mostly done 2026-10-07: the rescan ran, and the severities are fully
@@ -1198,7 +1227,7 @@ The second rescan, started 2026-11-30 after the dependency-checker change, write
   permanently. Either drop them, taking the corpus to 175 and saying why, or
   keep them flagged as frozen at their 2026-07-29 scan. Keeping them is
   defensible if documented; leaving them silently is not.
-- **Automated tests: mostly done (194 as of 2026-11-30).**
+- **Automated tests: mostly done (204 as of 2026-11-30).**
   `_parse_pep508_name_version()` is now covered through
   `tests/test_dep_checker.py`. Still missing: unit tests over
   `is_ignored_path()`, `normalize_severity()` and `_fit_text()`/`_fit_varchar()`
@@ -1238,6 +1267,14 @@ The second rescan, started 2026-11-30 after the dependency-checker change, write
 - **Fix the clean-up failure** that failed two large repositories in the
   2026-11-09 rescan (`Directory not empty`; see Disadvantages), and give
   pip-audit a "scan incomplete" marker like the other engines.
+- **Soon: ATT&CK labels for YARA Forge matches.** Only `rules.yar`'s 14
+  behaviour rules are labelled, because they describe *techniques*; Forge's
+  5,129 rules fingerprint *known tools and malware*, and only 2 of them carry
+  an ATT&CK field. Labelling them from words in their descriptions would put
+  wrong technique IDs on reports, so it was not done. The sound route is
+  ATT&CK's own Software list: map a Forge rule's tool or family to its
+  software ID (Mimikatz is S0002, PowerSploit S0194) and show that, with the
+  techniques MITRE records for it. Every mapping needs checking by hand.
 
 ## Limitations (structural, not just "todo")
 

@@ -13,6 +13,7 @@ import ioc_extractor
 import llm_summary
 import payload_decoder
 import reference_files
+import filename_tricks
 
 HEADERS   = {"Authorization": f"token {GITHUB_TOKEN}"} #recall token later
 # Not a hardcoded "/tmp/..." literal: gettempdir() honours TMPDIR, which is
@@ -647,6 +648,68 @@ def run_yara(path):
     return findings + forge
 
 
+# MITRE ATT&CK: the shared catalogue of attacker techniques that security
+# teams name findings by. Each rules.yar rule carries `attack = "T1105,..."`
+# in its meta; a finding is labelled from that at render time, by the rule
+# name in its issue_text, so stored findings from before the labels existed
+# get them too and nothing in the database or the classifier changes. Only
+# MalDet's own behaviour rules are labelled: Forge rules fingerprint known
+# tools rather than techniques, and a match in a rule file or blocklist
+# describes a technique rather than using one. The names are ATT&CK's own
+# (v15); a technique ID links to attack.mitre.org.
+ATTACK_NAMES = {
+    "T1027":     "Obfuscated Files or Information",
+    "T1055":     "Process Injection",
+    "T1059":     "Command and Scripting Interpreter",
+    "T1059.004": "Command and Scripting Interpreter: Unix Shell",
+    "T1105":     "Ingress Tool Transfer",
+    "T1115":     "Clipboard Data",
+    "T1140":     "Deobfuscate/Decode Files or Information",
+    "T1496":     "Resource Hijacking",
+    "T1497":     "Virtualization/Sandbox Evasion",
+    "T1053.003": "Scheduled Task/Job: Cron",
+    "T1053.005": "Scheduled Task/Job: Scheduled Task",
+    "T1543.001": "Create or Modify System Process: Launch Agent",
+    "T1546.004": "Event Triggered Execution: Unix Shell Configuration Modification",
+    "T1547.001": "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder",
+    "T1552.001": "Unsecured Credentials: Credentials In Files",
+    "T1555.003": "Credentials from Password Stores: Credentials from Web Browsers",
+    "T1622":     "Debugger Evasion",
+}
+RULES_PATH = os.path.join(os.path.dirname(__file__), "rules.yar")
+_rule_attack = None
+
+
+def _load_rule_attack():
+    """{rule name: [technique ids]} from rules.yar's meta, read once."""
+    global _rule_attack
+    if _rule_attack is None:
+        _rule_attack = {}
+        try:
+            with open(RULES_PATH, encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError:
+            return _rule_attack
+        for name, body in re.findall(r"^rule (\w+)\s*\{(.*?)^\s*strings:", text, re.M | re.S):
+            m = re.search(r'^\s*attack\s*=\s*"([^"]*)"', body, re.M)
+            if m:
+                _rule_attack[name] = [t.strip() for t in m.group(1).split(",") if t.strip()]
+    return _rule_attack
+
+
+def attack_techniques(issue_text):
+    """ATT&CK techniques for a finding, as [{id, name, url}], or []."""
+    text = issue_text or ""
+    if text.startswith("Reference in a "):
+        return []
+    m = re.search(r"\bYARA rule matched: (\w+)", text)
+    if not m:
+        return []
+    return [{"id": t, "name": ATTACK_NAMES.get(t, ""),
+             "url": "https://attack.mitre.org/techniques/" + t.replace(".", "/") + "/"}
+            for t in _load_rule_attack().get(m.group(1), [])]
+
+
 # YARA Forge (https://github.com/YARAHQ/yara-forge): ~5,000 curated public
 # rules that fingerprint KNOWN malware families and hacking tools, alongside
 # rules.yar's behaviour rules (which are what catch new code). Measured
@@ -901,6 +964,9 @@ def run_guarddog(path):
 #False-positive classifier (train_classifier.py)
 
 THREAT_INTEL_TOOL = ioc_extractor.THREAT_INTEL_TOOL
+FILENAME_TOOL = filename_tricks.TOOL
+# Findings that skip the noise classifier and keep p_real 1.0; see score_findings().
+EXACT_TOOLS = (THREAT_INTEL_TOOL, FILENAME_TOOL)
 
 MODEL_ARTIFACT_PATH = os.path.join(os.path.dirname(__file__), "model", "risk_classifier.pkl")
 _model_artifact = None
@@ -982,12 +1048,15 @@ def score_findings(findings):
 
     A threat-intel match skips the classifier and stays at 1.0: it is an exact
     lookup rather than a heuristic, the model has never seen the tool, and it
-    is the one kind of finding that noise-scoring should never talk down."""
+    is the one kind of finding that noise-scoring should never talk down.
+    Disguised-file-name findings are treated the same way: four exact checks
+    that matched none of 171,791 ordinary file names, which the model has no
+    training data for either."""
     for f in findings:
-        if f["tool"] == THREAT_INTEL_TOOL:
+        if f["tool"] in EXACT_TOOLS:
             f["p_real"] = 1.0
     all_findings = findings
-    findings = [f for f in all_findings if f["tool"] != THREAT_INTEL_TOOL]
+    findings = [f for f in all_findings if f["tool"] not in EXACT_TOOLS]
     if not findings:
         return all_findings
 
@@ -1102,6 +1171,7 @@ TOOL_CATEGORY = {
     "guarddog":    "malicious_pattern",
     "virustotal":  "malicious_pattern",  # legacy tool name from old scans
     THREAT_INTEL_TOOL: "malicious_pattern",
+    FILENAME_TOOL: "malicious_pattern",
 }
 
 def finding_category(f):
@@ -1495,6 +1565,23 @@ def save_to_db(repo_info, findings, high, medium, low, score, level, category_ri
 #IOC extraction
 
 
+#Disguised file names — invoice.pdf.exe, look-alike letters, direction characters
+
+def run_filename_check(path):
+    """Disguised file names (see filename_tricks.py). Reads the directory
+    listing only. Like every engine it can only lose its own results, and a
+    failure is reported as "scan incomplete" rather than as no findings."""
+    print("  Checking file names...")
+    try:
+        findings = filename_tricks.find_disguised_names(path, is_ignored=is_ignored_path)
+    except Exception as e:
+        print(f"    File name check error: {type(e).__name__}: {e}")
+        return [engine_incomplete_finding(FILENAME_TOOL, "File name check", WHY_FAILED,
+                                          type(e).__name__)]
+    print(f"    File name check found {len(findings)} disguised names")
+    return findings
+
+
 #Hidden payloads — decode encoded layers, then run the malware engines on them
 
 HIDDEN_PREFIX = "Hidden payload: "
@@ -1648,6 +1735,9 @@ def scan_repo(repo, archive_password="infected", on_progress=None):
 
         report("Running GuardDog")
         findings += run_guarddog(path)
+
+        report("Checking file names")
+        findings += run_filename_check(path)
 
         report("Decoding hidden payloads")
         findings += run_decoded_payloads(path, findings)

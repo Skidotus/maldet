@@ -59,11 +59,12 @@ incomplete" marker (see `engine_incomplete_finding()` below).
 Credentials live in `config.py` (gitignored, copy from `config.example.py`):
 `GITHUB_TOKEN`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`.
 
-194 tests (2026-11-30) cover IOC extraction, every `rules.yar` rule both ways
+204 tests (2026-11-30) cover IOC extraction, every `rules.yar` rule both ways
 and in UTF-16, the payload decoder, reference files, scoring, the
-"Nothing found" label, signature refresh, CSRF, the rescan route, the
-dependency checker's pin rules, symlink removal, the engines' "scan
-incomplete" markers and the rule-based summary's wording:
+"Nothing found" label, signature refresh, CSRF, the rescan route, ATT&CK
+labels, disguised file names, the dependency checker's pin rules, symlink
+removal, the engines' "scan incomplete" markers and the rule-based
+summary's wording:
 `python3 -m unittest discover -s tests -t .` (stdlib, needs no database or network;
 `test_ioc_scoring.py` imports `scanner.py`, so `config.py` must exist, and
 `test_yara_rules.py` skips if `yara` is not installed). When changing a rule, test
@@ -143,6 +144,20 @@ by `worker.py` (not inside the web request):
    incomplete" finding, because a timed-out scan used to save zero YARA
    findings and look clean — it happened to WebKit and to a malware
    collection
+   Each `rules.yar` rule also carries `attack = "T1105,..."` (MITRE ATT&CK
+   technique IDs; every ID needs a name in `scanner.ATTACK_NAMES`, which a
+   test enforces). `scanner.attack_techniques(issue_text)` turns a finding
+   into labelled, linked techniques at render time (Jinja filter
+   `attack_techniques`, plus the findings CSV), so nothing is stored and old
+   findings get labels too. References and Forge matches get none.
+4b. `run_filename_check(path)` (`filename_tricks.py`) — disguised file
+   names: direction characters (high), `invoice.pdf.exe`-style double
+   extensions (high; `.js` excluded), Latin mixed with look-alike Cyrillic/
+   Greek in one word, and exact look-alikes of a short impersonated-name list
+   (`lnstaller`, `5etup`; medium). Tool `filename`, malicious-pattern axis,
+   and in `EXACT_TOOLS` with threat intel, so it skips the classifier (0 hits
+   over 171,791 ordinary names). Shows direction characters as `<U+202E>`
+   so the report never renders a disguised name itself
 4a. `run_decoded_payloads(path, findings)` — what the code *hides*.
    `payload_decoder.py` peels base64 (also reversed and URL-safe), hex,
    `\x41` escapes and character-code lists, then zlib/gzip/bz2/xz, up to

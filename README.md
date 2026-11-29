@@ -33,7 +33,7 @@ it. The full method and caveats for each row are in [NOTES.md](NOTES.md).
 
 | What was checked | Result | Sample | Date |
 |---|---|---|---|
-| Automated tests | 194 pass | the whole suite (`tests/`) | 2026-11-30 |
+| Automated tests | 204 pass | the whole suite (`tests/`) | 2026-11-30 |
 | Noise classifier: are flagged findings real? | precision 0.52, recall 0.62, F1 0.56 (baseline 0.28 if every finding is assumed real) | 168 findings reviewed by hand¹ | 2026-09-19 |
 | AI summaries: nine automatic checks (made-up numbers, files, advisories or tools, contradicting the risk level, claiming "safe", format) | 15 of 20 fully clean; 2 still call a repo "safe" | 20 repos across all risk levels, qwen3.5:2b | 2026-11-09 |
 | Hidden-payload decoding | 0 false alarms; 49 new matches in 26 files, 17 of which no engine had flagged before | 23 popular clean repos + 20 offensive repos² | 2026-11-09 |
