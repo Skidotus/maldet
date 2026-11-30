@@ -131,12 +131,31 @@ COPY . .
 # clamav dirs are chowned because freshclam writes the signature DB and its
 # log there, and /var/lib/clamav is a named volume whose ownership is seeded
 # from this image.
+#
+# GuardDog refreshes its lists of popular packages (for its typosquat check)
+# from packages.ecosyste.ms whenever they are over 30 days old, and saves
+# them into its own install directory -- root-owned, so as the maldet user
+# every *successful* download crashed GuardDog with a PermissionError before
+# it scanned anything, while a rate-limited one (HTTP 429) only warned and
+# carried on. In the 2026-11-30 rescan that failed GuardDog in 87 of 188
+# repositories, in waves that followed the rate limit. The lists now live in
+# a directory maldet owns, seeded with the copies GuardDog ships, so a
+# refresh is saved and a refused one still has data.
 RUN useradd --create-home --shell /bin/bash maldet \
-    && mkdir -p /var/lib/clamav /var/log/clamav \
-    && chown -R maldet:maldet /var/lib/clamav /var/log/clamav /app \
+    && mkdir -p /var/lib/clamav /var/log/clamav /home/maldet/.cache/guarddog \
+    && cp /opt/guarddog/lib/python3*/site-packages/guarddog/analyzer/metadata/resources/* \
+          /home/maldet/.cache/guarddog/ \
+    && chown -R maldet:maldet /var/lib/clamav /var/log/clamav /app /home/maldet/.cache \
     && chmod +x /app/docker/entrypoint.sh
 
+ENV GUARDDOG_TOP_PACKAGES_CACHE_LOCATION=/home/maldet/.cache/guarddog
+
 USER maldet
+
+# Fail the build if the scan user cannot write GuardDog's lists, rather than
+# finding out from a rescan full of "GuardDog scan incomplete".
+RUN test -w "$GUARDDOG_TOP_PACKAGES_CACHE_LOCATION" \
+    && ls "$GUARDDOG_TOP_PACKAGES_CACHE_LOCATION"/top_pypi_packages.json >/dev/null
 
 # Inside a container 0.0.0.0 is correct: the container's network namespace is
 # the isolation boundary, and docker-compose publishes the port to 127.0.0.1
