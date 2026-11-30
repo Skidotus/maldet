@@ -448,84 +448,120 @@ Run the tests with `python3 -m unittest discover -s tests -t .`
 
 ## Project Structure
 
+Most files sit in the top folder, which makes it look busier than it is. Only
+about 18 of them are the running system; the rest are research and maintenance
+scripts and their data, grouped below. (Moving them into folders is planned;
+they are flat today because the scripts import `scanner.py` and `db_connect.py`
+from the top folder.)
+
+### The running system
+
 ```text
 maldet/
-├── app.py                  # Flask web app (routes) + inline scan worker for local dev
-├── worker.py               # Scan worker — the only process that runs scans
+├── app.py                  # Flask web app (routes); runs an inline scan worker in local dev
+├── worker.py               # Scan worker: the only process that runs scans on the server
 ├── job_queue.py            # Persistent scan queue (scan_jobs table)
-├── scanner.py              # Core scan engine — orchestrates all six detectors
-├── dep_checker.py          # Dependency / supply chain checker
-├── ioc_extractor.py        # Indicators of compromise and abuse.ch lookups
-├── llm_summary.py          # Plain-English scan summary via local Ollama
-├── rules.yar               # YARA detection rules
-├── schema.sql              # Database schema — source of truth for a fresh DB
-├── config.py               # Your credentials (gitignored)
-├── config.example.py       # Credentials template
-├── requirements.txt        # Python dependencies
-├── malware_repos.txt       # Known-malicious repo list (classifier training input)
-├── eval_sample.json        # Hand-labeled evaluation set (ground truth)
-├── model/
-│   └── risk_classifier.pkl # Trained Random Forest
-├── templates/              # index, scan, scan_status, detail, history, base
-├── static/                 # css, js
-├── docker/                 # entrypoint.sh
-├── db/                     # export_seed.py, seed_data.sql.gz
-├── tests/                  # Unit tests for IOC extraction and its scoring
-├── Dockerfile
-├── docker-compose.yml      # db + app (gunicorn) + worker
-└── README.md
+├── scanner.py              # Scan pipeline: runs every detector, filters, scores, saves
+├── dep_checker.py          # Dependencies: CVEs (pip-audit/OSV), typosquats, unpinned installs
+├── payload_decoder.py      # Hidden payloads: peels base64/hex/compression, never executes
+├── ioc_extractor.py        # Indicators of compromise + abuse.ch threat-intel lookups
+├── reference_files.py      # Recognises rule files and blocklists, so they are not "threats"
+├── filename_tricks.py      # Disguised file names (invoice.pdf.exe, look-alike letters)
+├── llm_summary.py          # Plain-English summary via a local Ollama model
+├── backfill_summaries.py   # Writes summaries for stored scans (worker.py imports it)
+├── db_connect.py           # The one place that knows where MySQL is
+├── rules.yar               # MalDet's own YARA behaviour rules, with ATT&CK techniques
+├── schema.sql              # Database schema: source of truth for a fresh DB
+├── config.example.py       # Credentials template (copy to config.py, which is gitignored)
+├── requirements.txt
+├── Dockerfile, docker-compose.yml, .env.example
+│
+├── templates/              # base, index, scan, scan_status, detail, history, report (PDF)
+├── static/                 # css, js, images, downloadable browser-extension bundles
+├── rules/forge/            # YARA Forge core rules (5,129), refreshed by update_yara_forge.py
+├── model/                  # risk_classifier.pkl: the trained Random Forest
+├── extension/              # Browser extension (Chrome + Firefox) and its build script
+├── docker/                 # Container entrypoint, Apache/Caddy reverse-proxy examples
+├── db/                     # export_seed.py and the seed data Docker loads on first start
+└── tests/                  # 204 unit tests: python3 -m unittest discover -s tests -t .
 ```
 
-A Chrome extension is planned but not built; there is no `extension/` directory yet.
+### Research, maintenance and documentation
+
+| Group | Files |
+|---|---|
+| **Docs** | `README.md` (this file), `NOTES.md` (measurements, decisions, limitations), `PRODUCT.md` (scope), `CLAUDE.md` (architecture notes for AI-assisted development) |
+| **Classifier training and evaluation** | `train_classifier.py`, `evaluate_classifier.py`, `build_eval_sample.py`, `review_labels.py`, `build_train_sample.py`, `add_train_labels.py`, `train_on_agent_labels.py`, `blind_check.py`, `calibrate_thresholds.py`, `calibrate_category_thresholds.py`, `inspect_classifier.py`, `inspect_classifier2.py` |
+| **AI summary evaluation** | `evaluate_summaries.py` |
+| **Corpus maintenance** | `rescan_via_queue.py`, `batch_scan.py`, `recompute_scores.py`, `recompute_category_scores.py`, `rescan_yara_dep.py`, `mark_rescanned.py`, `dedupe_repositories.py`, `update_yara_forge.py` |
+| **Data and results** | `eval_sample.json` (168 hand-reviewed findings: the classifier's test set), `train_sample.json` + `train_labels.jsonl` (LLM-labelled training sample), `blind_check.json` (the blind human check of those labels), `guided_review.json` (label review in progress), `malware_repos.txt` (known-malicious repos used for training), `summary_eval*.json` (AI summary evaluation runs) |
+| **Presentation** | `design/deck/maldet-deck.html` (FYP deck, self-contained HTML), `design/og-card/` (the link-preview image) |
+
+Note: `train_sample.json` and `eval_sample.json` contain code snippets copied
+from the malicious repositories that were scanned, which is why MalDet's scan of
+its own repository flags them.
 
 ---
 
 ## Utility scripts
 
-These are one-off tools, not part of the running system. Nothing imports most of
-them, which makes them look deletable — but several are the **audit trail for
+These are tools run by hand, not part of the running system. Nothing imports most of
+them, which makes them look deletable, but several are the **audit trail for
 numbers that appear in the report**, so check this table before removing any.
 
 ### Classifier & evaluation
 
 | Script | What it does | Still needed? |
 |---|---|---|
-| `train_classifier.py` | Trains the Random Forest that scores each finding with P(real issue). Produces `model/risk_classifier.pkl`. | **Yes** — rerun to retrain |
-| `build_eval_sample.py` | Builds a stratified random sample of real findings into `eval_sample.json` for hand labeling. | **Yes** — rerun to resample |
-| `review_labels.py` | Terminal tool for hand-labeling `eval_sample.json` (fills `human_label`). | **Yes** — labels still incomplete |
-| `evaluate_classifier.py` | Computes real precision / recall / F1 against the hand-checked labels. Source of the 0.52 / 0.62 figures. | **Yes** — rerun after labeling |
-| `inspect_classifier.py` | Ad-hoc debugging: prints one repo's high-severity findings ranked by model confidence. Hardcodes `repo_id=9`. | No — throwaway, kept in git history |
-| `inspect_classifier2.py` | Near-duplicate of the above, one day later. | No — throwaway |
+| `train_classifier.py` | Trains the Random Forest that scores each finding with P(real issue). Produces `model/risk_classifier.pkl`. | **Yes**: rerun to retrain |
+| `build_eval_sample.py` | Builds a stratified random sample of real findings into `eval_sample.json` for hand labeling. | **Yes**: rerun to resample |
+| `review_labels.py` | Terminal tool for hand-labeling `eval_sample.json` (fills `human_label`). | **Yes**: labels still incomplete |
+| `evaluate_classifier.py` | Computes real precision / recall / F1 against the hand-checked labels. Source of the 0.52 / 0.62 figures. | **Yes**: rerun after labeling |
+| `build_train_sample.py` | Draws 515 findings, stratified by tool and severity, for an LLM to label (`train_sample.json`). | **Yes**: source of the label experiment |
+| `add_train_labels.py` | Appends the LLM's real/noise labels to `train_labels.jsonl`, refusing duplicates. | **Yes**: same experiment |
+| `train_on_agent_labels.py` | Trains a candidate model on the LLM labels and compares it with the shipped one (AUC 0.78 → 0.84, recall 0.62 → 0.51; not shipped). | **Yes**: source of those figures |
+| `blind_check.py` | Shows 50 of the LLM-labelled findings without its answer and measures agreement (94%, kappa 0.89). | **Yes**: source of those figures |
+| `inspect_classifier.py` | Ad-hoc debugging: prints one repo's high-severity findings ranked by model confidence. Hardcodes `repo_id=9`. | No: throwaway, kept in git history |
+| `inspect_classifier2.py` | Near-duplicate of the above, one day later. | No: throwaway |
 
-### Threshold calibration — keep these
+### AI summaries
 
 | Script | What it does | Still needed? |
 |---|---|---|
-| `calibrate_thresholds.py` | Derives the overall `Safe/Low/Medium/High/Critical` cutoffs from the real corpus. **`scanner.py` cites it in a comment as the source of those numbers.** | **Yes** — this is where 20/80/300 came from |
-| `calibrate_category_thresholds.py` | Same, per axis. The two axes have very different score scales, so one threshold set for both would make malware always look mild. | **Yes** — justifies the per-axis split |
+| `backfill_summaries.py` | Writes AI summaries for stored scans without rescanning; `--watch` keeps it running for new scans. The live server cannot host the model, so this runs on a laptop through an SSH tunnel. | **Yes**: how the live site gets summaries |
+| `evaluate_summaries.py` | Scores summaries against nine mechanical checks (invented numbers, files or tools, calling a repo safe…). Source of "15 of 20". | **Yes**: rerun after a prompt change |
+
+### Threshold calibration: keep these
+
+| Script | What it does | Still needed? |
+|---|---|---|
+| `calibrate_thresholds.py` | Derives the overall `Safe/Low/Medium/High/Critical` cutoffs from the real corpus. **`scanner.py` cites it in a comment as the source of those numbers.** | **Yes**: this is where 20/80/300 came from |
+| `calibrate_category_thresholds.py` | Same, per axis. The two axes have very different score scales, so one threshold set for both would make malware always look mild. | **Yes**: justifies the per-axis split |
 
 ### Corpus maintenance
 
 | Script | What it does | Still needed? |
 |---|---|---|
-| `batch_scan.py` | Runs the full pipeline over many repos unattended. Writes `batch_scan.log`. | **Yes** — for the outstanding rescan |
-| `recompute_scores.py` | Recomputes `risk_scores` and backfills `scan_results.confidence` without rescanning. | Occasionally — after a scoring change |
+| `rescan_via_queue.py` | Rescans every stored repo **through the scan queue**, one at a time, recording each repo's result before and after. Safe on the live server: visitors wait behind at most one rescan. | **Yes**: how the live site is rescanned |
+| `batch_scan.py` | Runs the full pipeline over many repos in its own process. Do not use beside a running worker on the 4GB server. | Local use only |
+| `recompute_scores.py` | Recomputes `risk_scores` and backfills `scan_results.confidence` without rescanning. | Occasionally: after a scoring change |
 | `recompute_category_scores.py` | Same, for the two per-axis scores. | Occasionally |
 | `rescan_yara_dep.py` | Re-runs **only** YARA + dep_checker against stored repos. Cannot fix Bandit/Semgrep data. | Occasionally |
 | `mark_rescanned.py` | Bumps `scanned_at` and appends a `scan_history` row after a targeted rescan. | Occasionally |
-| `dedupe_repositories.py` | Consolidates duplicate `(owner, repo_name)` rows, keeping the newest. | Rarely — a past cleanup |
+| `dedupe_repositories.py` | Consolidates duplicate `(owner, repo_name)` rows, keeping the newest. | Rarely: a past cleanup |
+| `update_yara_forge.py` | Downloads the latest YARA Forge core release into `rules/forge/`, refusing one the local yara cannot compile. | When refreshing the rules |
 
 ### Deployment
 
 | Script | What it does | Still needed? |
 |---|---|---|
-| `db/export_seed.py` | Exports a slice of the live DB as `db/seed_data.sql.gz`, which Docker loads into a fresh MySQL container. | **Yes** — rerun when the seed goes stale |
+| `db/export_seed.py` | Exports a slice of the live DB as `db/seed_data.sql.gz`, which Docker loads into a fresh MySQL container. | **Yes**: rerun when the seed goes stale |
+| `extension/build.sh` + `extension/package.py` | Assemble the Chrome and Firefox extensions (`extension/dist/`), then zip them into `static/downloads/` for the site's download section. | **Yes**: after an extension change |
 
 ### Generated / disposable
 
 `__pycache__/` (bytecode, regenerates), `batch_scan.log` (scan run history, gitignored),
-`guided_review.json` (**in-progress** label review — not junk), `design/` (an early
-dashboard mockup, superseded by `templates/`).
+`config.py` and `.env` (your credentials, gitignored).
 
 ---
 
