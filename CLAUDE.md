@@ -55,6 +55,12 @@ python3 -m venv .venv-guarddog && .venv-guarddog/bin/pip install guarddog
 /opt and symlinks it there), then falls back to `.venv-guarddog/bin/guarddog`.
 When it is absent the scan carries on and the report gets a "GuardDog scan
 incomplete" marker (see `engine_incomplete_finding()` below).
+In Docker, `GUARDDOG_TOP_PACKAGES_CACHE_LOCATION` points GuardDog's
+popular-package lists at `/home/maldet/.cache/guarddog`. GuardDog refreshes
+them from packages.ecosyste.ms every 30 days and saves them where it was
+installed; root-owned, that made every successful refresh crash it as the
+`maldet` user, which failed GuardDog in 87 of 188 repos in the 2026-11-30
+rescan. If a rescan shows "GuardDog scan incomplete" in waves, look there.
 
 Credentials live in `config.py` (gitignored, copy from `config.example.py`):
 `GITHUB_TOKEN`, `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`.
