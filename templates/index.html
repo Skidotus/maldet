@@ -52,9 +52,10 @@
         </h1>
         <p class="hero__lede">
           MalDet scans a public GitHub repository with six detection engines,
-          sorts real issues from noise with a machine-learning classifier, and
-          gives you two clear verdicts: is the code <strong>vulnerable</strong>,
-          and does it look <strong>malicious</strong>?
+          unpacks code hidden inside encoded strings, checks what it finds against
+          threat intelligence, and sorts real issues from noise with a
+          machine-learning classifier. You get two clear verdicts: is the code
+          <strong>vulnerable</strong>, and does it look <strong>malicious</strong>?
         </p>
         <div class="hero__actions">
           <a href="#scan" class="btn btn-ribbon btn-pill btn-lg-pill">Scan a repository</a>
@@ -191,6 +192,23 @@
                careless mistake and a deliberate attack are different risks.</p>
           </details>
           <details class="accordion-item">
+            <summary><i class="bi bi-file-earmark-binary" aria-hidden="true"></i>Hidden payloads</summary>
+            <p>Malware is often shipped as a long run of base64 or hex that no scanner can read. MalDet
+               peels up to three layers of encoding and compression, scans what is inside, and reports a
+               match against the original file and line. Nothing it decodes is ever run.</p>
+          </details>
+          <details class="accordion-item">
+            <summary><i class="bi bi-globe2" aria-hidden="true"></i>Threat intelligence</summary>
+            <p>File hashes, URLs, domains and IP addresses found in flagged files and install scripts are
+               checked against abuse.ch's MalwareBazaar, URLhaus and ThreatFox. Only an exact match counts,
+               because a loose one would be a false accusation.</p>
+          </details>
+          <details class="accordion-item">
+            <summary><i class="bi bi-crosshair" aria-hidden="true"></i>MITRE ATT&amp;CK labels</summary>
+            <p>Behaviour findings name the attacker technique they match, using the IDs security teams
+               already work with, such as T1105 Ingress Tool Transfer, each linked to MITRE's description.</p>
+          </details>
+          <details class="accordion-item">
             <summary><i class="bi bi-funnel" aria-hidden="true"></i>Noise filtering with machine learning</summary>
             <p>Six engines on a large repository can produce tens of thousands of findings. A Random
                Forest classifier gives each finding a confidence that it is real, and that confidence
@@ -201,6 +219,12 @@
             <p>A local language model explains the main findings in a short paragraph. It only explains
                the results. The risk levels are decided before it sees anything, and it may not change them.</p>
           </details>
+          <details class="accordion-item">
+            <summary><i class="bi bi-exclamation-diamond" aria-hidden="true"></i>Honest about its limits</summary>
+            <p>If an engine is missing, runs out of time or fails, the report says so instead of showing an
+               empty list. And the lowest level reads &ldquo;Nothing found&rdquo;, never &ldquo;Safe&rdquo;:
+               a static scan can show what it found, not that a repository is safe.</p>
+          </details>
         </div>
       </div>
 
@@ -208,11 +232,13 @@
         <div class="pipeline-card">
           <p class="pipeline-card__title">How a scan runs</p>
           <ol class="pipeline">
-            <li><span class="pipeline__n">01</span><div><b>Fetch</b><span>Repository metadata from the GitHub API, then a shallow clone.</span></div></li>
+            <li><span class="pipeline__n">01</span><div><b>Fetch</b><span>Repository metadata from the GitHub API, then a shallow clone with every link removed, so no file can point outside it.</span></div></li>
             <li><span class="pipeline__n">02</span><div><b>Unpack</b><span>Archives are extracted, including password-protected ones.</span></div></li>
-            <li><span class="pipeline__n">03</span><div><b>Detect</b><span>Six engines inspect code, files and dependencies.</span></div></li>
-            <li><span class="pipeline__n">04</span><div><b>Triage</b><span>The classifier separates likely-real findings from noise.</span></div></li>
-            <li><span class="pipeline__n">05</span><div><b>Score</b><span>Two risk levels, from {{ "Safe" | level_label }} to Critical, saved to your history.</span></div></li>
+            <li><span class="pipeline__n">03</span><div><b>Detect</b><span>Six engines inspect code, files, file names and dependencies.</span></div></li>
+            <li><span class="pipeline__n">04</span><div><b>Decode</b><span>Encoded payloads are unpacked and scanned again.</span></div></li>
+            <li><span class="pipeline__n">05</span><div><b>Look up</b><span>Hashes, URLs, domains and IPs are checked against threat intelligence.</span></div></li>
+            <li><span class="pipeline__n">06</span><div><b>Triage</b><span>The classifier separates likely-real findings from noise.</span></div></li>
+            <li><span class="pipeline__n">07</span><div><b>Score</b><span>Two risk levels, from {{ "Safe" | level_label }} to Critical, saved to your history.</span></div></li>
           </ol>
         </div>
       </div>
@@ -227,8 +253,8 @@
       <div class="section-head">
         <p class="eyebrow">Under the hood</p>
         <h2 class="section-title" id="toolsTitle">The tools <em>behind the verdict</em></h2>
-        <p class="section-lede">Established open-source security tools, each looking for something
-          different, plus two components built for this project.</p>
+        <p class="section-lede">Established open-source security tools and threat-intelligence feeds,
+          each looking for something different, plus four components built for this project.</p>
       </div>
 
       <div class="tool-grid reveal reveal--stagger">
@@ -236,10 +262,13 @@
           ("Bandit",      "bi-filetype-py",         "Vulnerability",     "Finds common security mistakes in Python code, such as shell injection, unsafe deserialisation and hard-coded passwords."),
           ("Semgrep",     "bi-code-square",         "Vulnerability",     "Pattern-based code analysis across many languages, using community security rules."),
           ("pip-audit",   "bi-box-seam",            "Vulnerability",     "Checks pinned Python dependencies against known CVE advisories, without installing or building anything."),
-          ("YARA",        "bi-fingerprint",         "Malicious pattern", "Matches files against signature rules for malware families, droppers and obfuscated payloads."),
+          ("YARA",        "bi-fingerprint",         "Malicious pattern", "MalDet's own behaviour rules (download-then-run, hidden execution, persistence) plus 5,129 YARA Forge fingerprints of known malware and hacking tools."),
           ("ClamAV",      "bi-virus",               "Malicious pattern", "Open-source antivirus engine that scans every file, including ones inside extracted archives."),
           ("GuardDog",    "bi-shield-lock",         "Malicious pattern", "Looks for supply-chain attack behaviour: data exfiltration, install hooks and suspicious downloads."),
+          ("Threat intelligence", "bi-globe2",      "Malicious pattern", "abuse.ch's MalwareBazaar, URLhaus and ThreatFox. Hashes, URLs, domains and IPs from flagged files are checked against what is already known to be malicious."),
           ("Dependency checker", "bi-diagram-3",    "Malicious pattern", "Built for MalDet. Flags typosquatted package names, direct-URL installs and unpinned versions."),
+          ("Payload decoder",    "bi-file-earmark-binary", "Malicious pattern", "Built for MalDet. Peels base64, hex and compression up to three layers deep and hands what it finds to YARA and ClamAV. Nothing decoded is ever run."),
+          ("File name check",    "bi-input-cursor-text",   "Malicious pattern", "Built for MalDet. Spots names dressed up to look harmless: invoice.pdf.exe, look-alike letters and hidden text-direction characters."),
           ("Risk classifier",    "bi-cpu",          "Triage",            "Built for MalDet. A Random Forest model trained on real scan data that rates each finding's likelihood of being real."),
         ] %}
         {% for name, icon, axis, text in tools_list %}
@@ -511,9 +540,9 @@
         <p class="eyebrow">About us</p>
         <h2 class="section-title" id="aboutTitle">Built as a final year project, <em>made to be used.</em></h2>
         <p class="section-lede">MalDet is a Final Year Project for the {{ programme }}
-          at the {{ institution }}. It started from a simple question: how can a developer tell whether a
-          public repository is safe to pull in without running six security tools and reading
-          thousands of alerts?</p>
+          at the {{ institution }}. It started from a simple question: how can a developer find out what a
+          public repository hides before pulling it in, without running six security tools and
+          reading thousands of alerts?</p>
         <p class="section-lede">The answer is to combine the tools, filter out the noise, and keep
           two kinds of risk separate, because they need different responses.</p>
       </div>
