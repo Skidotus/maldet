@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MalDet — Final Year Project</title>
+<title>MalDet — Development of an AI-Driven Malware Detection and Trust Scoring System for GitHub Repositories</title>
 <!--
   Self-contained on purpose. No CDN for fonts, charts or anything else:
   a presentation that needs the network is a presentation that fails in the
@@ -57,6 +57,9 @@
           border-top:1px solid var(--line); line-height:1.55; max-width:84ch; }
 
   /* --- title --- */
+  .fyp-title { font-size:clamp(16px,1.45vw,22px); font-weight:600; line-height:1.35; color:var(--ivory);
+               max-width:60ch; margin:-0.6em 0 1.2em; }
+  .fyp-title span { color:var(--muted); font-weight:500; }
   .title-meta { display:flex; flex-wrap:wrap; gap:0.6em 2.4em; margin-top:2.2em;
                 font-size:clamp(13px,1.1vw,17px); color:var(--muted); }
   .title-meta b { color:var(--ivory); font-weight:600; }
@@ -92,7 +95,7 @@
 
   /* --- bars --- */
   .bars { display:flex; flex-direction:column; gap:clamp(10px,1.1vw,16px); margin-top:0.4em; }
-  .bar { display:grid; grid-template-columns:minmax(96px,auto) 1fr minmax(66px,auto); gap:14px; align-items:center;
+  .bar { display:grid; grid-template-columns:7.5em 1fr minmax(66px,auto); gap:14px; align-items:center;
          font-size:clamp(13px,1.1vw,17px); }
   .bar .track { height:clamp(16px,1.7vw,26px); background:rgba(241,240,232,0.07); border-radius:5px; overflow:hidden; }
   .bar .fill { height:100%; border-radius:5px; background:var(--jade); transform-origin:left;
@@ -125,10 +128,23 @@
                  background:rgba(241,240,232,0.26); transition:background 0.2s, transform 0.2s var(--ease); }
   .dots button.on { background:var(--jade); transform:scale(1.5); }
   .count { margin-left:auto; font-family:var(--mono); font-size:12px; color:var(--muted); }
-  .rail { position:fixed; left:0; top:0; height:2px; background:var(--jade); width:0;
-          transition:width 0.42s var(--ease); z-index:5; }
+  .rail { position:fixed; left:0; top:0; height:2px; background:var(--jade); width:100%;
+          transform:scaleX(0); transform-origin:left;
+          transition:transform 0.42s var(--ease); z-index:5; }
   .hint { position:fixed; right:clamp(18px,3vw,40px); top:clamp(16px,2.4vw,30px); font-size:12px;
           color:var(--muted); opacity:0.75; }
+
+  /* --- three cards --- */
+  .cards3 { display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(14px,1.6vw,26px); margin-top:0.4em; }
+  .cards3 .axis { display:flex; flex-direction:column; }
+  .axis .stat { margin-top:auto; padding-top:1.1em; color:var(--ivory); }
+  .axis .stat b { color:var(--jade); font-variant-numeric:tabular-nums; }
+  @media (max-width:900px){ .cards3{grid-template-columns:1fr} }
+
+  /* --- before / after --- */
+  .shift { display:flex; align-items:baseline; flex-wrap:wrap; gap:0.25em 0.4em;
+           font-size:clamp(38px,4.9vw,84px); font-weight:700; letter-spacing:-0.045em; line-height:1; }
+  .shift i { font-style:normal; color:var(--muted); font-weight:400; }
 
   @media print { .hud,.rail,.hint{display:none} .slide{display:flex!important;page-break-after:always} }
   @media (prefers-reduced-motion:reduce){
@@ -144,10 +160,12 @@
 
   <section class="slide">
     <p class="label">Final Year Project &middot; Diploma in Cyber Security Technology</p>
+    <p class="fyp-title">Development of an AI&#8209;Driven Malware Detection and Trust Scoring System
+      for GitHub Repositories <span>(MalDet)</span></p>
     <h1>Know what a repository hides <em>before you run it.</em></h1>
     <p class="lede" style="margin-top:1.1em">MalDet scans a public GitHub repository with six detection
-      engines and returns two verdicts: how exploitable the code is, and whether it looks like it
-      means harm.</p>
+      engines, decodes what the code is hiding, checks what it finds against threat intelligence, and
+      returns two verdicts: how exploitable the code is, and whether it looks like it means harm.</p>
     <div class="title-meta">
       <span><b>Haikal</b> &middot; Ariff &middot; Aleena &middot; Adam</span>
       <span>Supervisor <b>Sir Luqman</b></span>
@@ -163,9 +181,9 @@
       <p class="lede">A developer adds a dependency, clones a tool, copies a script. The decision takes
         seconds and is made on stars, a readme and a feeling. The code that arrives runs with their
         permissions, on their machine, against their data.</p>
-      <p class="lede">The tools that could answer the question exist and are free. They are also five
-        separate programs with five output formats, five severity scales, and tens of thousands of
-        lines of results. Nobody runs them for a repository they were only mildly unsure about.</p>
+      <p class="lede">The tools that could answer the question exist and are free. They are also six
+        separate programs with six output formats, six severity scales, and thousands of lines of
+        results. Nobody runs them for a repository they were only mildly unsure about.</p>
     </div>
     <p class="note">MalDet's value is the aggregation and the triage, not a new detection technique.
       Each engine it runs is open source and could be run by hand.</p>
@@ -176,7 +194,7 @@
     <h2>One number hides <em>the thing you need to know.</em></h2>
     <p class="lede">&ldquo;Risky&rdquo; is two different questions. A repository can be full of exploitable mistakes
       and entirely well meant, or clean and quietly hostile. Collapsing both into a single score hides
-      which one you are looking at, so MalDet never does.</p>
+      which one you are looking at, so MalDet keeps them apart.</p>
     <div class="axes">
       <div class="axis">
         <h3>Vulnerability</h3>
@@ -187,53 +205,59 @@
       </div>
       <div class="axis">
         <h3>Malicious pattern</h3>
-        <p>Signs the code is trying to do something hostile. YARA rules, ClamAV, typosquats,
-          install-time hooks, direct-URL installs.</p>
+        <p>Signs the code is trying to do something hostile. YARA behaviour rules and known-malware
+          fingerprints, ClamAV, hidden payloads, threat-intel matches, typosquats, install-time hooks.</p>
         <div class="scale" style="color:var(--safe)">
           <i class="on" style="background:var(--safe)"></i><i></i><i></i><i></i><i></i></div>
       </div>
     </div>
-    <p class="note">Each axis is scored and calibrated separately. Malicious-pattern findings are far
-      rarer than vulnerability ones, and a shared scale made them read as artificially mild.</p>
+    <p class="note">For people who want one number, the two become a <b>trust score out of 100</b>. It is a
+      score, not a probability, and it can never contradict the levels beside it. Code-quality findings
+      alone can lower it only to 40, because a large, well-meant project like Django has thousands of
+      them; only malicious-pattern findings go lower.</p>
   </section>
 
   <section class="slide">
     <p class="label">How it works</p>
     <h2>Six engines, <em>one pipeline.</em></h2>
     <div class="pipe">
-      <div class="step"><b>Clone</b><span>Shallow clone, archives extracted</span></div>
+      <div class="step"><b>Clone</b><span>Shallow clone, symlinks removed, archives unpacked</span></div>
       <div class="step eng"><b>Bandit</b><span>Python security linting</span></div>
       <div class="step eng"><b>Semgrep</b><span>Multi-language patterns</span></div>
-      <div class="step eng"><b>YARA</b><span>Malware signatures</span></div>
+      <div class="step eng"><b>YARA</b><span>Behaviour rules + 5,129 YARA Forge fingerprints</span></div>
+      <div class="step eng"><b>ClamAV</b><span>Known malware signatures</span></div>
     </div>
     <div class="pipe">
-      <div class="step eng"><b>ClamAV</b><span>Known malware</span></div>
       <div class="step eng"><b>GuardDog</b><span>Package heuristics</span></div>
-      <div class="step eng"><b>Dependencies</b><span>CVEs, typosquats, hooks</span></div>
-      <div class="step"><b>Verdict</b><span>Filter, classify, score both axes</span></div>
+      <div class="step eng"><b>Dependencies</b><span>CVEs, typosquats, unpinned installs</span></div>
+      <div class="step eng"><b>Decode</b><span>Hidden payloads unpacked and re-scanned</span></div>
+      <div class="step eng"><b>Threat intel</b><span>abuse.ch: MalwareBazaar, URLhaus, ThreatFox</span></div>
+      <div class="step"><b>Verdict</b><span>Filter, classify, score both axes, summarise</span></div>
     </div>
-    <p class="note">Engines run in sequence, one scan at a time. That is a memory constraint, not a
-      design preference: Semgrep alone peaks near 2GB, and the deployment target has 4GB.</p>
+    <p class="note">One scan at a time, through a queue. That is a memory constraint, not a design
+      preference: Semgrep alone peaks near 2GB, ClamAV near 1GB, and the server has 4GB. Nothing from a
+      scanned repository is ever run, imported or installed.</p>
   </section>
 
   <section class="slide">
-    <p class="label">The real problem with running five tools</p>
+    <p class="label">The real problem with running six tools</p>
     <div class="split">
       <div>
-        <div class="huge">78%<small>of all findings are noise</small></div>
+        <div class="huge">40%<small>of findings score as likely noise</small></div>
       </div>
       <div>
         <h2 style="font-size:clamp(22px,2.6vw,38px)">Aggregation alone <em>makes it worse.</em></h2>
-        <p class="lede">Six engines across 181 repositories produced 63,598 findings. Most are
-          boilerplate: a test fixture, a hardcoded localhost, an import that looks like an import.
+        <p class="lede">Six engines across 200 repositories produced 25,062 findings, and that is
+          <i>after</i> a filter has already dropped test, documentation and example code. Many are
+          boilerplate: a hardcoded localhost, a subprocess call that is exactly what the tool is for.
           Handing a developer all of them is not better than handing them none.</p>
         <p class="lede" style="margin-top:1em">A Random Forest classifier scores every finding for
-          whether it is real, and that confidence weights the risk score rather than every finding
-          counting equally.</p>
+          whether it is real, and that confidence weights the risk score. Nothing is hidden: a finding
+          rated as noise is labelled, not removed.</p>
       </div>
     </div>
-    <p class="note">49,747 of 63,598 findings score below 0.3 confidence; 9,463 score at or above 0.5.
-      Corpus measured 30 October 2026.</p>
+    <p class="note">9,931 of 25,062 findings score below 0.3 confidence; 10,245 score at or above 0.5.
+      Live site after a full rescan, 30 November 2026.</p>
   </section>
 
   <section class="slide">
@@ -255,19 +279,125 @@
   </section>
 
   <section class="slide">
-    <p class="label">The corpus</p>
-    <h2>181 repositories, <em>63,598 findings.</em></h2>
-    <div class="bars" style="margin-top:1em">
-      <div class="bar"><span>Bandit</span><div class="track"><div class="fill" style="width:100%;animation-delay:0ms"></div></div><span class="val">47,267</span></div>
-      <div class="bar"><span>Semgrep</span><div class="track"><div class="fill" style="width:23.9%;animation-delay:80ms"></div></div><span class="val">11,303</span></div>
-      <div class="bar"><span>YARA</span><div class="track"><div class="fill" style="width:5.8%;animation-delay:160ms"></div></div><span class="val">2,763</span></div>
-      <div class="bar"><span>Dependencies</span><div class="track"><div class="fill" style="width:3.3%;animation-delay:240ms"></div></div><span class="val">1,578</span></div>
-      <div class="bar"><span>GuardDog</span><div class="track"><div class="fill" style="width:1.2%;animation-delay:320ms"></div></div><span class="val">585</span></div>
-      <div class="bar"><span>ClamAV</span><div class="track"><div class="fill" style="width:0.6%;animation-delay:400ms"></div></div><span class="val">101</span></div>
+    <p class="label">Trying to do better</p>
+    <h2>A better-looking model, <em>not shipped.</em></h2>
+    <div class="evals">
+      <div class="eval"><b>94%</b><span>Agreement with LLM-made labels<br>(33 of 35, judged blind)</span></div>
+      <div class="eval"><b>0.84</b><span>AUC of a model trained on them<br>(shipped model: 0.78)</span></div>
+      <div class="eval"><b>0.51</b><span>Its recall<br>(shipped model: 0.62)</span></div>
     </div>
-    <p class="note">Worst verdict per repository: 22 Safe, 34 Low, 45 Medium, 39 High, 41 Critical.
-      ClamAV has produced almost nothing across the whole corpus &mdash; it is built for compiled
-      malware, not source code, and keeping it is a deliberate record of that result.</p>
+    <p class="lede" style="margin-top:1.4em">An LLM labelled 515 findings. I labelled 50 of them without
+      seeing its answer, and we agreed on 94% of the ones I could judge (Cohen's kappa 0.89). A model
+      trained on those labels ranked better and was more precise, but caught fewer real findings. For a
+      malware tool, a missed finding is the worse mistake, so it stayed on the shelf.</p>
+    <p class="note">Blind check of 50 findings, 16 November 2026: 35 judged, 15 marked unsure, so the
+      hardest cases are not measured. Both models scored on the same 168 hand-reviewed findings.</p>
+  </section>
+
+  <section class="slide">
+    <p class="label">Where else the AI is</p>
+    <h2>An AI that explains, <em>never scores.</em></h2>
+    <div class="axes">
+      <div class="axis">
+        <h3>A summary in plain English</h3>
+        <p>A local language model, qwen3.5:2b through Ollama, reads the top findings and writes a
+          paragraph a developer can act on. It is handed the risk levels already decided and told not to
+          re-rate them. If it is unavailable, a rule-based summary takes its place.</p>
+      </div>
+      <div class="axis">
+        <h3>Checked, not trusted</h3>
+        <p>Nine automatic checks catch invented numbers, files, advisories and tools, contradicting the
+          risk level, or calling a repository safe. 15 of 20 summaries pass all nine; 2 still say
+          &ldquo;safe&rdquo;. Chosen over llama3.2:3b, which invented a score scale that does not exist.</p>
+      </div>
+    </div>
+    <p class="note">Local on purpose: a scanned repository can hold secrets and other people's code, and
+      sending it to a hosted API is its own risk. 20 repositories across every risk level, 9 November
+      2026.</p>
+  </section>
+
+  <section class="slide">
+    <p class="label">Looking past the surface</p>
+    <h2>What the code hides, <em>and who knows it.</em></h2>
+    <div class="cards3">
+      <div class="axis">
+        <h3>Hidden payloads</h3>
+        <p>Base64, hex, escapes and compression are peeled up to three layers deep, and each layer is
+          scanned again. Nothing decoded is ever run.</p>
+        <p class="stat"><b>17</b> files no engine had flagged, such as Rubeus and Seatbelt inside Empire.
+          0 false alarms in 23 clean repositories.</p>
+      </div>
+      <div class="axis">
+        <h3>Threat intelligence</h3>
+        <p>Hashes, URLs, domains and IPs from flagged files and install scripts are checked against
+          abuse.ch. Only an exact match counts: a loose one is a false accusation.</p>
+        <p class="stat"><b>55</b> files in 7 malware-sample repositories identified by hash as known
+          malware in MalwareBazaar. None anywhere else.</p>
+      </div>
+      <div class="axis">
+        <h3>Lists of bad things</h3>
+        <p>A YARA rule file or a blocklist has to name threats in order to catch them. Those files stay
+          on the report, labelled, but weigh nothing. Code is never excused.</p>
+        <p class="stat">A blocklist registry: <b>Critical</b> (180) to <b>Medium</b> (20). 0 of 542 flagged
+          files in real attack tools excused.</p>
+      </div>
+    </div>
+    <p class="note">Decoding and reference files measured on 43 repositories (23 popular clean, 20
+      offensive), 7&ndash;9 November 2026. Threat-intel matches from the live site, 30 November.</p>
+  </section>
+
+  <section class="slide">
+    <p class="label">Honest by construction</p>
+    <div class="split">
+      <div>
+        <div class="shift"><span style="color:var(--safe)">Safe</span><i>&rarr;</i><span style="color:var(--critical)">Critical</span></div>
+        <p class="lede" style="margin-top:0.8em">A collection of real malware source code, before and after
+          one fix.</p>
+      </div>
+      <div>
+        <h2 style="font-size:clamp(22px,2.6vw,38px)">A broken scan <em>never looks clean.</em></h2>
+        <p class="lede">YARA ran out of time on a 2GB malware collection and threw away everything it had
+          found, so the repository was stored with no YARA findings and read as safe. Now a timed-out engine
+          keeps its matches, and any engine that is missing, times out or fails adds a visible
+          &ldquo;scan incomplete&rdquo; finding instead of an empty list.</p>
+        <p class="lede" style="margin-top:1em">And the lowest level reads <b>&ldquo;Nothing found&rdquo;</b>,
+          never &ldquo;Safe&rdquo;. A static scan cannot show that a repository is safe.</p>
+      </div>
+    </div>
+    <p class="note">vxunderground/MalwareSourceCode in the full rescan of 9 November 2026. Across the 184
+      repositories rescanned that day, 175 malware verdicts did not change.</p>
+  </section>
+
+  <section class="slide">
+    <p class="label">Attacking our own tool</p>
+    <h2>The scanner <em>was a target too.</em></h2>
+    <div class="limits">
+      <div class="limit"><i></i><div><b>A repository could read the server's files.</b> <span>A file in the repo that was really a symlink to the server's config made a scanner publish that file on a public report. Symlinks are now disabled and removed before any engine runs.</span></div></div>
+      <div class="limit"><i></i><div><b>Link previews started scans.</b> <span>Opening a rescan link started a scan, so chat-app previews and crawlers kept the queue busy. Only the button starts work now.</span></div></div>
+      <div class="limit"><i></i><div><b>Other websites could submit scans.</b> <span>A hidden form elsewhere could post through a visitor's browser. Every form now carries a CSRF token, tested on the live site.</span></div></div>
+      <div class="limit"><i></i><div><b>Untrusted code never runs.</b> <span>Dependency checks run in a mode that never builds the project, and decoded payloads are size-capped and never executed.</span></div></div>
+    </div>
+    <p class="note">The first three were found and fixed in November 2026. The fourth was a design rule
+      from the start: a dependency checker that installs packages is running the attacker's code.</p>
+  </section>
+
+  <section class="slide">
+    <p class="label">The corpus</p>
+    <h2>200 repositories, <em>25,062 findings.</em></h2>
+    <div class="bars" style="margin-top:1em">
+      <div class="bar"><span>Bandit</span><div class="track"><div class="fill" style="width:100.0%;animation-delay:0ms"></div></div><span class="val">11,530</span></div>
+      <div class="bar"><span>Semgrep</span><div class="track"><div class="fill" style="width:81.2%;animation-delay:60ms"></div></div><span class="val">9,364</span></div>
+      <div class="bar"><span>YARA</span><div class="track"><div class="fill" style="width:18.5%;animation-delay:120ms"></div></div><span class="val">2,129</span></div>
+      <div class="bar"><span>GuardDog</span><div class="track"><div class="fill" style="width:7.4%;animation-delay:180ms"></div></div><span class="val">850</span></div>
+      <div class="bar"><span>ClamAV</span><div class="track"><div class="fill" style="width:5.4%;animation-delay:240ms"></div></div><span class="val">626</span></div>
+      <div class="bar"><span>Dependencies</span><div class="track"><div class="fill" style="width:4.3%;animation-delay:300ms"></div></div><span class="val">492</span></div>
+      <div class="bar"><span>Threat intel</span><div class="track"><div class="fill" style="width:0.5%;animation-delay:360ms"></div></div><span class="val">55</span></div>
+      <div class="bar"><span>File names</span><div class="track"><div class="fill" style="width:0.4%;animation-delay:420ms"></div></div><span class="val">16</span></div>
+    </div>
+    <p class="note">Malicious-pattern verdict per repository: 62 Nothing found, 60 Low, 23 Medium, 30 High,
+      25 Critical. All 16 disguised file names are inside one malware collection, none in the other 199
+      repositories. Live site after a full rescan, 30 November 2026. ClamAV is narrow but real: in a separate trial of 43
+      repositories (7 November) it flagged 293 files in 10 of 20 offensive ones and none in 23 clean ones.</p>
   </section>
 
   <section class="slide">
@@ -289,11 +419,12 @@
     <p class="label">What it does not do</p>
     <h2>The limits, <em>stated up front.</em></h2>
     <div class="limits">
-      <div class="limit"><i></i><div><b>Static analysis only.</b> <span>Nothing is executed. Malware that only reveals itself at runtime will not be seen.</span></div></div>
+      <div class="limit"><i></i><div><b>Static analysis only.</b> <span>Nothing is executed. Code fetched at runtime, or hidden deeper than three layers of encoding, will not be seen.</span></div></div>
+      <div class="limit"><i></i><div><b>The current snapshot only.</b> <span>A shallow clone of the default branch. Git history is not scanned, and a verdict describes the repository on the day it was scanned.</span></div></div>
       <div class="limit"><i></i><div><b>Public repositories only.</b> <span>No accounts, no private repositories, no organisations. A permanent shape, not a missing feature.</span></div></div>
       <div class="limit"><i></i><div><b>Python and Node manifests.</b> <span>Go, Rust, Java and others are cloned and scanned, but their dependency files are not parsed.</span></div></div>
-      <div class="limit"><i></i><div><b>A snapshot, not monitoring.</b> <span>A verdict describes the repository on the day it was scanned.</span></div></div>
       <div class="limit"><i></i><div><b>Precision 0.52 is not a solved problem.</b> <span>About half of what it flags as real still is not. It is a triage aid, not an oracle.</span></div></div>
+      <div class="limit"><i></i><div><b>A small summariser.</b> <span>2 of 20 summaries still call a repository &ldquo;safe&rdquo; despite a rule against it. The checker keeps counting them.</span></div></div>
     </div>
   </section>
 
@@ -337,7 +468,7 @@
     slides.forEach(function (s, n) { s.classList.toggle('is-on', n === at); });
     [].forEach.call(dots.children, function (d, n) { d.classList.toggle('on', n === at); });
     count.textContent = (at + 1) + ' / ' + slides.length;
-    rail.style.width = ((at / (slides.length - 1)) * 100) + '%';
+    rail.style.transform = 'scaleX(' + (at / (slides.length - 1)) + ')';
     // Re-trigger the entrance by reflow, so moving back and forth is not a
     // one-time effect that dies after the first pass.
     void slides[at].offsetWidth;
