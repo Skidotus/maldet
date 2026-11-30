@@ -1,4 +1,6 @@
-# MalDet — Malware & Supply Chain Detection System
+# MalDet
+
+**Development of an AI-Driven Malware Detection and Trust Scoring System for GitHub Repositories**
 
 A web-based static analysis tool that scans public GitHub repositories for malware,
 vulnerable dependencies, and supply chain attacks using multiple detection engines
@@ -9,8 +11,7 @@ trust score out of 100.
 **Live at [maldet-fyp.my](https://maldet-fyp.my)**, with a browser extension for
 Chrome and Firefox.
 
-> Final Year Project (FYP): *Development of an AI-Driven Malware Detection and Trust
-> Scoring System for GitHub Repositories*. Diploma in Cyber Security Technology,
+> Final Year Project (FYP), Diploma in Cyber Security Technology,
 > German-Malaysian Institute, 2026.
 
 ---
