@@ -2,26 +2,38 @@
 
 A web-based static analysis tool that scans public GitHub repositories for malware,
 vulnerable dependencies, and supply chain attacks using multiple detection engines
-combined with machine learning (ML) risk classification.
+combined with machine learning (ML) risk classification. It gives two separate
+verdicts (how **vulnerable** the code is, and whether it looks **malicious**) and a
+trust score out of 100.
 
-> Final Year Project (FYP) — Diploma in Cybersecurity Technology
+**Live at [maldet-fyp.my](https://maldet-fyp.my)**, with a browser extension for
+Chrome and Firefox.
+
+> Final Year Project (FYP): *Development of an AI-Driven Malware Detection and Trust
+> Scoring System for GitHub Repositories*. Diploma in Cyber Security Technology,
+> German-Malaysian Institute, 2026.
 
 ---
 
 ## Features
 
-- Multi-tool static analysis (Bandit, Semgrep, YARA, ClamAV, GuardDog)
+- Multi-tool static analysis (Bandit, Semgrep, YARA, ClamAV, GuardDog), run one scan at a time through a queue
+- Two separate verdicts, vulnerability and malicious pattern, plus a trust score out of 100 (a score, not a probability)
+- YARA: MalDet's own behaviour rules (download-then-run, hidden execution, persistence) plus 5,129 YARA Forge fingerprints of known malware and hacking tools
+- MITRE ATT&CK technique labels on behaviour findings, linked to MITRE's pages
+- Disguised file names: `invoice.pdf.exe`, look-alike letters, hidden text-direction characters
 - Hidden-payload decoding: base64, hex, escaped and compressed layers are unwrapped and re-scanned by YARA and ClamAV, so code shipped as an encoded string is still checked
 - Reads UTF-16 scripts (how Windows PowerShell often saves them), so changing a file's text format does not hide it
 - Rule files, antivirus signature files and blocklists are recognised as references to threats, not threats, so security projects are not rated as malware for describing it
-- Supply chain attack detection (OSV CVE lookups across requirements.txt, poetry.lock, pyproject.toml and Pipfile, plus a custom dependency checker)
-- ML risk classification (Random Forest)
+- Supply chain attack detection (OSV CVE lookups across requirements.txt, poetry.lock, pyproject.toml and Pipfile, plus a custom dependency checker for typosquats, direct-URL installs and unpinned versions; version ranges are not reported when a lockfile is present)
+- ML noise classification (Random Forest): every finding gets a likelihood of being real, which weights the score
 - Indicators of compromise extracted from flagged files and install scripts, with CSV and JSON export
-- Optional threat-intel lookups against abuse.ch (MalwareBazaar, URLhaus)
-- Plain-English findings summary written by a local LLM (Ollama, optional)
-- Scan history and risk trend tracking
-- Web dashboard with charts
-- Chrome extension support
+- Optional threat-intel lookups against abuse.ch (MalwareBazaar, URLhaus, ThreatFox)
+- Plain-English findings summary written by a local LLM (Ollama, optional); it explains, it never changes a verdict
+- Honest results: an engine that is missing, times out or fails adds a visible "scan incomplete" finding instead of an empty list, and the lowest level reads "Nothing found", never "Safe"
+- Safe to point at hostile code: nothing from a scanned repository is run, imported or installed, and symlinks are removed before any engine reads the clone
+- Report page with a filterable findings log, risk trend chart, CSV export and a printable report
+- Browser extension (Chrome and Firefox, Mozilla-signed) that shows on a GitHub page when MalDet last scanned the repository
 
 ---
 
@@ -44,6 +56,8 @@ it. The full method and caveats for each row are in [NOTES.md](NOTES.md).
 | Full rescan of the live site | 175 of 184 malware verdicts unchanged; 7 rose, 5 of them offensive or malware repos; a malware collection a timed-out scan had stored as Safe is now Critical | 184 of 196 repositories rescanned | 2026-11-09 |
 | Blind check of the LLM-made training labels | 33 of 35 agree (94%, Cohen's kappa 0.89); 15 of 50 marked unsure | 50 findings, labelled without seeing the LLM's answer | 2026-11-16 |
 | Classifier trained on those labels (not shipped) | AUC 0.78 → 0.84, precision 0.52 → 0.67, recall 0.62 → 0.51 | same 168 hand-reviewed findings | 2026-11-16 |
+| Dependency findings after reporting version ranges once per manifest, and not at all with a lockfile | 1,850 → 416 | 188 repositories rescanned | 2026-11-30 |
+| Disguised file name check | 0 matches | 171,791 ordinary file names (a Python environment, `/usr/lib`, `/usr/share`) | 2026-11-09 |
 
 What these numbers are **not**:
 
@@ -59,13 +73,16 @@ What these numbers are **not**:
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Python 3.12, Flask |
+| Backend | Python 3.12, Flask, gunicorn; a separate scan worker process |
 | Database | MySQL 8.0 |
-| Static Analysis | Bandit, Semgrep, YARA, ClamAV, GuardDog |
-| Supply Chain | OSV Scanner, Custom dependency checker |
+| Static Analysis | Bandit, Semgrep, YARA (+ YARA Forge), ClamAV 1.4.6, GuardDog |
+| Supply Chain | pip-audit (OSV advisories), custom dependency checker |
+| Threat intelligence | abuse.ch MalwareBazaar, URLhaus, ThreatFox (optional) |
 | Machine Learning | scikit-learn (Random Forest) |
-| Frontend | HTML, CSS, JavaScript |
-| Extension | Chrome Extension (Manifest V3) |
+| Language model | Ollama, qwen3.5:2b (optional, local) |
+| Frontend | Jinja templates, Bootstrap 5, vanilla JavaScript, Chart.js; light and dark themes |
+| Extension | Chrome and Firefox (Manifest V3) |
+| Deployment | Docker Compose (db, web app, worker) behind Apache with HTTPS on a 4GB VPS |
 
 ---
 
@@ -138,8 +155,8 @@ docker compose up
 ```
 
 Open **http://localhost:5000**. The dashboard arrives already populated with
-~20 real scanned repositories spanning Safe through Critical, so there's
-something to look at immediately.
+~20 real scanned repositories spanning "Nothing found" through Critical, so
+there's something to look at immediately.
 
 After that, `docker compose up` starts in seconds and `docker compose down`
 stops it. Anything you scan yourself persists between restarts.
@@ -165,8 +182,9 @@ no errors.
 
 - **10–20 minutes and ~1.5 GB**: building the image and downloading ClamAV's
   signature database (~110 MB). Both are cached, so it only happens once.
-  In a hurry? Set `SKIP_FRESHCLAM=1` in `.env` — ClamAV then reports nothing
-  and the other four engines are unaffected.
+  In a hurry? Set `SKIP_FRESHCLAM=1` in `.env`: ClamAV then has no signatures,
+  so every report carries a "ClamAV scan incomplete" finding, and the other
+  engines are unaffected.
 - **~2 GB disk** total once settled, across the image, database and signatures.
 - **Give Docker 4 GB of RAM.** The default 2 GB is tight; Semgrep is
   memory-hungry on large repositories. On Docker Desktop: Settings →
@@ -254,9 +272,11 @@ pip install -r requirements.txt
 ### 6a. Install GuardDog (separate virtualenv — do not skip the reason)
 
 GuardDog detects supply-chain malware: obfuscated payloads, install-time
-network calls, credential access, reverse shells. It needs its **own**
-virtualenv because it requires click >=8.4.1 while Semgrep pins click
-~=8.1.8 — putting both in `venv/` silently upgrades click and breaks Semgrep.
+network calls, credential access, reverse shells. It gets its **own**
+virtualenv: it requires click >=8.4.1, and Semgrep pinned click ~=8.1.8 until
+1.182.1, so putting both in `venv/` silently upgraded click and broke Semgrep.
+Current versions agree on click 8.4.2, but the separate environment is what is
+tested, so keep it.
 
 ```bash
 python3 -m venv .venv-guarddog
@@ -265,7 +285,8 @@ python3 -m venv .venv-guarddog
 ```
 
 Nothing else to configure — the scanner finds it automatically. If you skip
-this step scans still run, just without GuardDog's findings.
+this step scans still run, and each report carries a "GuardDog scan
+incomplete" finding.
 
 ### 6b. Install Ollama (optional — plain-English summaries)
 
@@ -291,15 +312,17 @@ as before and the detail page shows the rule-based summary — nothing breaks.
 Set `MALDET_OLLAMA_DISABLE=1` to turn it off without uninstalling, or
 `MALDET_OLLAMA_MODEL` to use a different model.
 
-### 6. Login to Semgrep (required before first scan)
+### 7. Log in to Semgrep (required before the first scan)
 
 ```bash
 semgrep login
 ```
 
 Sign up free at https://semgrep.dev and authorise when the browser opens.
+Without it Semgrep withholds the matched code, and findings show the text
+`requires login` instead of a snippet.
 
-### 7. Set up MySQL database
+### 8. Set up MySQL database
 
 ```bash
 sudo mysql_secure_installation
@@ -326,7 +349,7 @@ Import the schema:
 mysql -u fypuser -p < schema.sql
 ```
 
-### 8. Configure credentials
+### 9. Configure credentials
 
 ```bash
 cp config.example.py config.py
@@ -345,7 +368,7 @@ DB_NAME      = "fyp_scanner"
 
 > `config.py` is gitignored and will never be pushed to GitHub.
 
-### 9. Verify everything is installed
+### 10. Verify everything is installed
 
 ```bash
 python3 --version
@@ -358,12 +381,17 @@ mysql --version
 mysql -u fypuser -p fyp_scanner -e "SHOW TABLES;"
 ```
 
-### 10. Run the app
+### 11. Run the app
 
 ```bash
 source venv/bin/activate
 python3 app.py
 ```
+
+This starts the web app **and** a scan worker in the same process, which is
+enough for local use. (On the server they are separate: gunicorn serves the
+site and `worker.py` runs the scans. If you run `worker.py` yourself locally,
+set `MALDET_INLINE_WORKER=0` so there is only one worker.)
 
 Open your browser at:
 
@@ -381,8 +409,10 @@ http://localhost:5000
 2. Click **Generate new token (classic)**
 3. Name: `maldet`
 4. Expiration: 90 days
-5. Select the `repo` scope
-6. Copy the token into `config.py`
+5. Tick **no scopes**: MalDet only reads public repositories, and the token's
+   only job is raising GitHub's rate limit. A token that can do less is safer
+   if it ever leaks.
+6. Copy the token into `config.py` (or `.env` for Docker)
 
 ### abuse.ch Auth-Key (optional)
 
@@ -430,7 +460,7 @@ for bulk runs such as `batch_scan.py`.
 | Match | Added to the score | Malware verdict |
 |---|---|---|
 | MalwareBazaar (this exact file is known malware) | 101 | Critical |
-| URLhaus (this URL is known to have served malware) | 36 each, up to 72 | High |
+| URLhaus or ThreatFox (this URL, domain or IP is listed as malicious) | 36 each, up to 72 in total | High |
 
 A failed lookup or extraction never fails a scan. Extraction has a 60-second limit
 (`MALDET_IOC_TIMEOUT`). The page only says "No indicators of compromise found" when
@@ -568,36 +598,31 @@ numbers that appear in the report**, so check this table before removing any.
 ## System Workflow
 
 ```text
-User submits GitHub URL
+Visitor submits a GitHub URL (the form carries a CSRF token)
 ↓
-Fetch repository information (GitHub API)
+app.py checks the URL and the repository's size, and queues a job (scan_jobs table)
 ↓
-Clone repository
+worker.py picks up the job (one scan at a time); the page shows live progress
 ↓
-Extract archives (if any)
+Fetch repository information (GitHub API) → shallow clone → remove symlinks
 ↓
-Run security tools
-
-Bandit
-Semgrep
-YARA
-ClamAV
-Dependency Checker
-
+Extract archives (zip/7z/rar, trying the password "infected") → remove symlinks again
 ↓
-Collect all findings and filter noise
+Run the detectors
+    Bandit · Semgrep · YARA (own rules + YARA Forge) · ClamAV · GuardDog
+    File name check · Hidden-payload decoder (re-scanned by YARA and ClamAV)
+    Dependency checker (pip-audit/OSV, typosquats, unpinned installs)
 ↓
-Extract indicators of compromise (optional abuse.ch lookups)
+Filter noise (tests, docs, examples; vendored code downgraded) and mark
+rule files and blocklists as references
 ↓
-ML model classifies risk
+Classifier scores each finding's likelihood of being real
 ↓
-Calculate final score and risk level
+Extract indicators of compromise → optional abuse.ch lookups
 ↓
-Save results to MySQL
+Score the two verdicts (vulnerability, malicious pattern) → save to MySQL
 ↓
-Clean up temporary files
-↓
-Display results on the dashboard
+Delete the clone → report page; the AI summary is added afterwards if Ollama is available
 ```
 
 ---
@@ -628,12 +653,19 @@ python3 app.py
 }
 ```
 
-3. Call your function inside `scan_repo()` and append it to `findings`.
-4. Update dependencies:
-
-```bash
-pip freeze > requirements.txt
-```
+3. Call your function inside `scan_repo()` and append it to `findings`,
+   before `filter_noise()` runs.
+4. If the tool is missing, times out or fails, return
+   `engine_incomplete_finding(...)` instead of an empty list, so a broken
+   engine never looks like a clean result.
+5. Register the tool's name in `scanner.TOOL_CATEGORY` (which verdict it
+   counts towards) and in `templates/detail.html`'s `engines` table, and add
+   its stage to `templates/scan_status.html` with the exact `report()` text.
+6. Add tests in `tests/`, in both directions: things it must catch and
+   things it must leave alone.
+7. If it needs a new Python package, add that one line to `requirements.txt`.
+   Do not use `pip freeze`, which would pin every package in your
+   environment.
 
 ### Changing the database
 
@@ -648,27 +680,33 @@ mysql -u fypuser -p < schema.sql
 
 ### Branch rules
 
-- `main` → Stable code
-- `dev` → Development
-- `feature/xxx` → One feature per branch
+- `main` → stable code; it is what the live server runs
+- `haikal` → the working branch, merged into `main` by pull request
+- `feature/xxx` or `fix/xxx` → one change per branch, pull-requested
+  straight into `main`
+
+There is no `dev` branch: it was retired in August 2026.
 
 Example:
 
 ```bash
-git checkout -b feature/dep-checker
-git add .
+git checkout -b feature/dep-checker origin/main
+git add dep_checker.py tests/test_dep_checker.py
 git commit -m "Add dependency checker"
-git push origin feature/dep-checker
+git push -u origin feature/dep-checker
 ```
 
-Then open a Pull Request on GitHub.
+Then open a Pull Request into `main` on GitHub.
 
 ### Pull Request rules
 
-- Test your code before creating a PR.
+- Run the tests before creating a PR: `python3 -m unittest discover -s tests -t .`
 - One feature per PR.
-- Update the README if installation steps change.
-- Never commit `config.py`, `venv/`, or `*.pkl`.
+- Update the README if installation steps change, and `schema.sql` if the
+  database changes.
+- Never commit `config.py`, `.env`, `venv/` or any credentials. The one
+  `.pkl` that belongs in git is `model/risk_classifier.pkl`, the trained
+  model the scanner loads.
 
 ---
 
@@ -714,24 +752,36 @@ git config --global credential.helper store
 
 - Check your internet connection.
 - Make sure your GitHub token is valid and has not expired.
+- Very large repositories are slow: the scan form warns at 1,000 MB and
+  refuses at 5,000 MB (`MALDET_REPO_WARN_MB`, `MALDET_REPO_MAX_MB`).
+
+### A report says an engine's "scan incomplete"
+
+That engine did not run or did not finish, and the report says so rather
+than pretending it found nothing. The finding's snippet holds the engine's
+own error. Common causes: the tool is not installed, ClamAV has no
+signatures yet (`SKIP_FRESHCLAM=1`), or a scan hit its time limit
+(`MALDET_YARA_TIMEOUT`, default 300s per rule set).
 
 ---
 
-## Author
+## Team
 
-- Haikal (Skidotus)
+- **Haikal Hakimi** (Skidotus): team lead, back-end developer
+- **Abdul Ariff**: front-end developer
+- **Aleena Syakila**: technical writer and presenter
+- **Adam Akmal**: research and documentation support
 
 ## Supervisor
 
-- Supervisor Name
+- Sir Muhammad Luqman
 
 ## Institution
 
-- Institution Name
+- German-Malaysian Institute: Diploma in Cyber Security Technology
 
 ---
 
 ## License
 
 Academic use only — Final Year Project (Diploma).
-````
